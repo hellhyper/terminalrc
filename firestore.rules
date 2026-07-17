@@ -1,0 +1,159 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTerminal(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.model is string && data.model.size() <= 128
+        && data.serialNumber is string && data.serialNumber.size() <= 128
+        && (data.status == 'На складе' || data.status == 'В кабинете' || data.status == 'В ремонте')
+        && data.createdAt is string && data.createdAt.size() <= 128;
+    }
+
+    function isValidHistoryEntry(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.terminalId is string && data.terminalId.size() <= 128
+        && data.model is string && data.model.size() <= 128
+        && data.serialNumber is string && data.serialNumber.size() <= 128
+        && data.malfunction is string && data.malfunction.size() <= 1000
+        && data.dateToIT is string && data.dateToIT.size() <= 128
+        && data.dateToSC is string && data.dateToSC.size() <= 128
+        && data.repairedBy is string && data.repairedBy.size() <= 128
+        && data.dateFromRepair is string && data.dateFromRepair.size() <= 128
+        && data.dateToWarehouse is string && data.dateToWarehouse.size() <= 128
+        && data.rc is string && data.rc.size() <= 128
+        && data.zno is string && data.zno.size() <= 128
+        && data.createdAt is string && data.createdAt.size() <= 128;
+    }
+
+    function isValidInstruction(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.title is string && data.title.size() <= 200
+        && data.content is string && data.content.size() <= 15000
+        && data.category is string && data.category.size() <= 100
+        && data.createdAt is string && data.createdAt.size() <= 128;
+    }
+
+    function isValidPortalNews(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.title is string && data.title.size() <= 200
+        && data.content is string && data.content.size() <= 20000
+        && (!data.keys().contains('imageUrl') || data.imageUrl == null || (data.imageUrl is string && data.imageUrl.size() <= 2000))
+        && (!data.keys().contains('author') || data.author == null || (data.author is string && data.author.size() <= 128))
+        && data.createdAt is string && data.createdAt.size() <= 128;
+    }
+
+    function isValidPortalLink(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.title is string && data.title.size() <= 200
+        && data.url is string && data.url.size() <= 2000
+        && (!data.keys().contains('description') || data.description == null || (data.description is string && data.description.size() <= 1000))
+        && (!data.keys().contains('category') || data.category == null || (data.category is string && data.category.size() <= 100));
+    }
+
+    function isValidPortalTask(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.title is string && data.title.size() <= 200
+        && (!data.keys().contains('description') || data.description == null || (data.description is string && data.description.size() <= 1000))
+        && (!data.keys().contains('dueDate') || data.dueDate == null || (data.dueDate is string && data.dueDate.size() <= 128))
+        && data.completed is bool
+        && (data.priority == 'Низкий' || data.priority == 'Средний' || data.priority == 'Высокий' || data.priority == 'Терміново')
+        && data.createdAt is string && data.createdAt.size() <= 128;
+    }
+
+    function isValidPortalSettings(data) {
+      return data.id is string && data.id.size() <= 128
+        && (!data.keys().contains('scheduleUrl') || data.scheduleUrl == null || (data.scheduleUrl is string && data.scheduleUrl.size() <= 2000))
+        && (!data.keys().contains('activeAlertRegion') || data.activeAlertRegion == null || (data.activeAlertRegion is string && data.activeAlertRegion.size() <= 128))
+        && (!data.keys().contains('alertActive') || data.alertActive == null || data.alertActive is bool);
+    }
+
+    function isValidPortalContact(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.name is string && data.name.size() <= 200
+        && data.role is string && data.role.size() <= 200
+        && data.phone is string && data.phone.size() <= 128
+        && (!data.keys().contains('email') || data.email == null || (data.email is string && data.email.size() <= 200))
+        && (!data.keys().contains('telegram') || data.telegram == null || (data.telegram is string && data.telegram.size() <= 200))
+        && data.category is string && data.category.size() <= 128;
+    }
+
+    // Terminals Collection
+    match /terminals/{terminalId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(terminalId) && isValidTerminal(request.resource.data);
+      allow update: if isSignedIn() && isValidId(terminalId) && isValidTerminal(request.resource.data);
+      allow delete: if isSignedIn() && isValidId(terminalId);
+    }
+
+    // History Collection
+    match /history/{historyId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(historyId) && isValidHistoryEntry(request.resource.data);
+      allow update: if isSignedIn() && isValidId(historyId) && isValidHistoryEntry(request.resource.data);
+      allow delete: if isSignedIn() && isValidId(historyId);
+    }
+
+    // Instructions Collection
+    match /instructions/{instructionId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(instructionId) && isValidInstruction(request.resource.data);
+      allow update: if isSignedIn() && isValidId(instructionId) && isValidInstruction(request.resource.data);
+      allow delete: if isSignedIn() && isValidId(instructionId);
+    }
+
+    // Portal News Collection
+    match /portal_news/{newsId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(newsId) && isValidPortalNews(request.resource.data);
+      allow update: if isSignedIn() && isValidId(newsId) && isValidPortalNews(request.resource.data);
+      allow delete: if isSignedIn() && isValidId(newsId);
+    }
+
+    // Portal Links Collection
+    match /portal_links/{linkId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(linkId) && isValidPortalLink(request.resource.data);
+      allow update: if isSignedIn() && isValidId(linkId) && isValidPortalLink(request.resource.data);
+      allow delete: if isSignedIn() && isValidId(linkId);
+    }
+
+    // Portal Tasks Collection
+    match /portal_tasks/{taskId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(taskId) && isValidPortalTask(request.resource.data);
+      allow update: if isSignedIn() && isValidId(taskId) && isValidPortalTask(request.resource.data);
+      allow delete: if isSignedIn() && isValidId(taskId);
+    }
+
+    // Portal Settings Collection
+    match /portal_settings/{settingsId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(settingsId) && isValidPortalSettings(request.resource.data);
+      allow update: if isSignedIn() && isValidId(settingsId) && isValidPortalSettings(request.resource.data);
+      allow delete: if isSignedIn() && isValidId(settingsId);
+    }
+
+    // Portal Contacts Collection
+    match /portal_contacts/{contactId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(contactId) && isValidPortalContact(request.resource.data);
+      allow update: if isSignedIn() && isValidId(contactId) && isValidPortalContact(request.resource.data);
+      allow delete: if isSignedIn() && isValidId(contactId);
+    }
+  }
+}
